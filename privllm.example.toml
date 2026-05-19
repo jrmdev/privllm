@@ -1,0 +1,25 @@
+# Sample privllm configuration for `privllm --config privllm.example.toml`.
+# This keeps every redaction category enabled explicitly.
+
+blacklist_path = "blacklist.txt"
+
+[upstream]
+base_url = "https://api.deepseek.com/v1"
+
+[mapping]
+ttl_hours = 12
+
+[redaction]
+urls = true
+domains = true
+emails = true
+paths = true
+ips = true
+phone_numbers = true
+credit_card_numbers = true
+social_security_numbers = true
+names = true
+addresses = true
+headers = true
+secrets = true
+blacklist = true

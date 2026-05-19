@@ -1,0 +1,8 @@
+/target
+/tasks
+/tests
+/github
+backup.sh
+*.zip
+*.tgz
+sync_github.sh
