@@ -13,7 +13,7 @@ privllm is not a one-way scrubber. It performs a **bidirectional rewrite**:
 - **Stable aliases:** The same original value always gets the same alias within a namespace/TTL window, multi-turn conversations stay consistent.
 - **Namespace isolation:** Each client API key gets its own isolated mapping (SHA-256 hash of the bearer token). No cross-tenant leakage.
 - **TTL-bounded:** Mappings expire after a configurable TTL (default 12 hours).
-- **Schema-aware:** For chat completions, `content` in all messages (`user`/`system`/`developer`/`tool`/`assistant`) is redacted.
+- **Schema-aware:** For chat completions, `content` in all messages (`user`/`developer`/`tool`/`assistant`) is redacted. `system` prompts are not redacted.
 
 ## Detected & Redacted Categories
 

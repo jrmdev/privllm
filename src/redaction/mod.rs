@@ -76,8 +76,16 @@ static DOMAIN_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:domain|host|hostname|site)\s*[:=]\s*([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)")
         .expect("valid domain regex")
 });
-static DOMAIN_ALLOWLIST: LazyLock<HashSet<&'static str>> =
-    LazyLock::new(|| ["json-schema.org"].into_iter().collect());
+static DOMAIN_ALLOWLIST: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    [
+        "json-schema.org",
+        "openai.com",
+        "anthropic.com",
+        "opencode.ai",
+    ]
+    .into_iter()
+    .collect()
+});
 static SECRET_RES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     vec![
         (
@@ -110,7 +118,7 @@ static SECRET_RES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
             "jwt",
         ),
         (
-            Regex::new(r#"(?i)\b(?:password|passwd|pwd|secret|token|api[_-]?key|authorization)\b\s*[:=]\s*["']?[^"'\s,;}{]{6,}"#)
+            Regex::new(r#"(?i)\b(?:password|passwd|pwd|secret|token|api[_-]?key)\b\s*[:=]\s*["']?[^"'\s,;}{]{6,}"#)
                 .expect("valid regex"),
             "secret",
         ),
@@ -182,7 +190,7 @@ impl Redactor {
             let Some(role) = message.get("role").and_then(Value::as_str) else {
                 continue;
             };
-            if !matches!(role, "user" | "system" | "developer" | "tool" | "assistant") {
+            if !matches!(role, "user" | "developer" | "tool" | "assistant") {
                 continue;
             }
             let Some(content) = message.get_mut("content") else {
