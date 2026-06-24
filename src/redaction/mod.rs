@@ -70,7 +70,10 @@ static SSN_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?:^|[^\d])(\d{3}[- ]\d{2}[- ]\d{4})(?:$|[^\d])").expect("valid ssn regex")
 });
 static WINDOWS_PATH_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\b[A-Z]:\\(?:[^\\/:*?"<>|\r\n]+\\?)+"#).expect("valid windows path regex")
+    Regex::new(
+        r#"(?i)\b[A-Z]:\\(?:[^\s\\/:*?"<>|\r\n](?:[^\\/:*?"<>|\r\n]*[^\s\\/:*?"<>|\r\n])?\\?)+"#,
+    )
+    .expect("valid windows path regex")
 });
 static DOMAIN_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:domain|host|hostname|site)\s*[:=]\s*([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)")
@@ -132,7 +135,7 @@ static SECRET_RES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
 #[derive(Clone)]
 pub struct Redactor {
     config: RedactionConfig,
-    blacklist: Vec<String>,
+    blacklist_regex: Option<Regex>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -157,7 +160,11 @@ pub struct RewriteReport {
 impl Redactor {
     /// Creates a new Redactor with the given config and blacklist.
     pub fn new(config: RedactionConfig, blacklist: Vec<String>) -> Self {
-        Self { config, blacklist }
+        let blacklist_regex = build_blacklist_regex(&blacklist);
+        Self {
+            config,
+            blacklist_regex,
+        }
     }
 
     /// Redacts all sensitive values in a JSON value (all string fields).
@@ -190,7 +197,7 @@ impl Redactor {
             let Some(role) = message.get("role").and_then(Value::as_str) else {
                 continue;
             };
-            if !matches!(role, "user" | "developer" | "tool" | "assistant") {
+            if !matches!(role, "user" | "developer" | "tool") {
                 continue;
             }
             let Some(content) = message.get_mut("content") else {
@@ -514,16 +521,7 @@ impl Redactor {
         output: &mut String,
         events: &mut Vec<RewriteEvent>,
     ) {
-        if self.blacklist.is_empty() {
-            return;
-        }
-        let words: Vec<&str> = self.blacklist.iter().map(String::as_str).collect();
-        let pattern = words
-            .iter()
-            .map(|word| regex::escape(word))
-            .collect::<Vec<_>>()
-            .join("|");
-        let Ok(re) = Regex::new(&pattern) else {
+        let Some(re) = self.blacklist_regex.as_ref() else {
             return;
         };
         let current = output.clone();
@@ -557,6 +555,18 @@ pub(crate) fn load_word_set(raw: &'static str) -> HashSet<&'static str> {
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.contains(char::is_whitespace))
         .collect()
+}
+
+fn build_blacklist_regex(blacklist: &[String]) -> Option<Regex> {
+    if blacklist.is_empty() {
+        return None;
+    }
+    let pattern = blacklist
+        .iter()
+        .map(|word| regex::escape(word))
+        .collect::<Vec<_>>()
+        .join("|");
+    Regex::new(&pattern).ok()
 }
 
 /// Extracts the captured group (group 1, 2, or the full match) from a regex capture.

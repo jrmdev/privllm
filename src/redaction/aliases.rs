@@ -24,12 +24,69 @@ pub(crate) fn is_generated_alias(value: &str) -> bool {
     value.contains("example.local")
         || value.contains("localhost-")
         || value.contains("Privacy St")
-        || value.starts_with("blacklist-")
-        || value.starts_with("phone-")
-        || value.starts_with("card-")
-        || value.starts_with("ssn-")
-        || value.starts_with("person-")
-        || value.starts_with("surname-")
+        || has_generated_suffix(value, "auth-")
+        || has_generated_suffix(value, "blacklist-")
+        || has_generated_suffix(value, "card-")
+        || has_generated_suffix(value, "cookie-")
+        || has_generated_suffix(value, "header-")
+        || has_generated_suffix(value, "person-")
+        || has_generated_suffix(value, "phone-")
+        || has_generated_suffix(value, "ssn-")
+        || has_generated_suffix(value, "surname-")
+        || is_generated_unix_path(value)
+        || is_generated_windows_path(value)
+        || is_generated_unc_path(value)
+}
+
+fn has_generated_suffix(value: &str, prefix: &str) -> bool {
+    value.strip_prefix(prefix).is_some_and(|suffix| {
+        suffix.len() == 6 && suffix.chars().all(|ch| ch.is_ascii_alphanumeric())
+    })
+}
+
+fn is_generated_unix_path(value: &str) -> bool {
+    let mut segments = value.split('/').filter(|segment| !segment.is_empty());
+    let Some(first) = segments.next() else {
+        return false;
+    };
+    let Some(suffix) = first.strip_prefix('x') else {
+        return false;
+    };
+    suffix.len() == 6
+        && suffix.chars().all(|ch| ch.is_ascii_alphanumeric())
+        && segments.all(|segment| segment == first)
+}
+
+fn is_generated_windows_path(value: &str) -> bool {
+    let Some((drive, rest)) = value.split_once(":\\") else {
+        return false;
+    };
+    drive.len() == 1
+        && drive.chars().all(|ch| ch.is_ascii_alphabetic())
+        && is_generated_backslash_path(rest)
+}
+
+fn is_generated_unc_path(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix("\\\\localhost-") else {
+        return false;
+    };
+    let Some((suffix, tail)) = rest.split_once('\\') else {
+        return false;
+    };
+    suffix.len() == 6 && suffix.chars().all(|ch| ch.is_ascii_alphanumeric()) && tail == suffix
+}
+
+fn is_generated_backslash_path(value: &str) -> bool {
+    let mut segments = value.split('\\').filter(|segment| !segment.is_empty());
+    let Some(first) = segments.next() else {
+        return false;
+    };
+    let Some(suffix) = first.strip_prefix('x') else {
+        return false;
+    };
+    suffix.len() == 6
+        && suffix.chars().all(|ch| ch.is_ascii_alphanumeric())
+        && segments.all(|segment| segment == first)
 }
 
 /// Generates a redacted URL alias preserving the scheme and TLD.

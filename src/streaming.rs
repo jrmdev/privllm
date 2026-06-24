@@ -49,7 +49,7 @@ pub struct SseRestorer {
     store: MappingStore,
     replay: ReplayStore,
     redactor: Redactor,
-    raw_buffer: String,
+    raw_buffer: Vec<u8>,
     field_states: HashMap<StreamFieldKey, StreamFieldState>,
     field_order: Vec<StreamFieldKey>,
     replay_states: HashMap<usize, ReplayMessageState>,
@@ -63,7 +63,7 @@ impl SseRestorer {
             store,
             replay,
             redactor: Redactor::new(Default::default(), Vec::new()),
-            raw_buffer: String::new(),
+            raw_buffer: Vec::new(),
             field_states: HashMap::new(),
             field_order: Vec::new(),
             replay_states: HashMap::new(),
@@ -72,13 +72,17 @@ impl SseRestorer {
 
     /// Buffers raw bytes, splits on SSE frame boundaries, and processes each frame.
     pub fn process_bytes(&mut self, bytes: &[u8]) -> Vec<u8> {
-        self.raw_buffer.push_str(&String::from_utf8_lossy(bytes));
+        self.raw_buffer.extend_from_slice(bytes);
         let mut output = Vec::new();
 
-        while let Some(idx) = self.raw_buffer.find("\n\n") {
-            let frame = self.raw_buffer[..idx].to_string();
+        while let Some(idx) = self
+            .raw_buffer
+            .windows(2)
+            .position(|window| window == b"\n\n")
+        {
+            let frame = self.raw_buffer[..idx].to_vec();
             self.raw_buffer.drain(..idx + 2);
-            output.extend(self.process_frame(&frame));
+            output.extend(self.process_frame_bytes(&frame));
             output.extend_from_slice(b"\n\n");
         }
 
@@ -98,7 +102,7 @@ impl SseRestorer {
         let mut out = Vec::new();
         if !self.raw_buffer.is_empty() {
             let frame = std::mem::take(&mut self.raw_buffer);
-            out.extend(self.process_frame(&frame));
+            out.extend(self.process_frame_bytes(&frame));
             out.extend_from_slice(b"\n\n");
         }
 
@@ -123,6 +127,14 @@ impl SseRestorer {
         self.persist_replay_messages();
 
         out
+    }
+
+    /// Parses a single SSE frame, restores redacted fields, and returns the rewritten frame.
+    fn process_frame_bytes(&mut self, frame: &[u8]) -> Vec<u8> {
+        let Ok(frame) = std::str::from_utf8(frame) else {
+            return frame.to_vec();
+        };
+        self.process_frame(frame)
     }
 
     /// Parses a single SSE frame, restores redacted fields, and returns the rewritten frame.

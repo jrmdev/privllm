@@ -77,9 +77,11 @@ fn redact_header_value(
         return format!("{leading}{scheme}{spacing}{redacted}{trailing}");
     }
 
+    let mut saw_cookie_pair = false;
     let mut cookie_changed = false;
     let redacted_cookie = COOKIE_PAIR_RE
         .replace_all(original, |caps: &Captures<'_>| {
+            saw_cookie_pair = true;
             let name = caps.get(1).map(|m| m.as_str()).unwrap_or("cookie");
             let value = caps.get(2).map(|m| m.as_str()).unwrap_or_default();
             if is_generated_alias(value) {
@@ -100,7 +102,7 @@ fn redact_header_value(
             format!("{name}={redacted}")
         })
         .into_owned();
-    if cookie_changed {
+    if saw_cookie_pair {
         return redacted_cookie;
     }
 
